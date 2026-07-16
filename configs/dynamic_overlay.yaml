@@ -1,0 +1,36 @@
+# Use single quotes around Windows paths so backslashes are not treated as escapes.
+paths:
+  #video_dir: 'C:\SCIoI\ExtractUVOAnnotation\dataset\uvoVideos_backup\dynamicSceneConfirmed'
+  video_dir: 'C:\SCIoI\ExtractUVOAnnotation\dataset\uvoVideos_backup\dynamicSceneConfirmed'
+  graph_dir: 'C:\SCIoI\Labrotation_SceneGraph\dynamic_scene_graph'
+  output_dir: 'C:\SCIoI\Labrotation_SceneGraph\dynamic_scene_graph\object_overlay'
+
+matching:
+  video_extension: '.mp4'
+  graph_suffix: '_dynamic_graph.json'
+  output_suffix: '_object_overlay.mp4'
+
+# Every category is shown by default. Add values such as background or body_part
+# only when you intentionally want to hide them.
+overlay:
+  label_mode: 'label'
+  show_confidence: false
+  box_thickness: 1
+  font_scale: 0.46
+  text_thickness: 1
+  label_padding: 4
+
+video:
+  interpolation: 'interpolate'
+  include_categories: null
+  exclude_categories: []
+  include_object_ids: null
+  start_sec: null
+  end_sec: null
+  codec: 'mp4v'
+  preserve_audio: false
+
+batch:
+  recursive: false
+  overwrite: false
+  continue_on_error: true
