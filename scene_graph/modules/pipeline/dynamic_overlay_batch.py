@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import shutil
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 from typing import Callable
@@ -27,6 +28,7 @@ class VisualizationJob:
     video_path: Path
     graph_path: Path
     output_path: Path
+    frame_output_dir: Path | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -35,6 +37,7 @@ class BatchItemResult:
     status: BatchItemStatus
     graph_path: Path | None = None
     output_path: Path | None = None
+    frame_output_dir: Path | None = None
     message: str = ""
 
 
@@ -76,10 +79,16 @@ class DynamicOverlayBatchProcessor:
 
     def validate_directories(self) -> None:
         if not self.config.video_dir.is_dir():
-            raise NotADirectoryError(f"Video directory does not exist: {self.config.video_dir}")
+            raise NotADirectoryError(
+                f"Video directory does not exist: {self.config.video_dir}"
+            )
         if not self.config.graph_dir.is_dir():
-            raise NotADirectoryError(f"Graph directory does not exist: {self.config.graph_dir}")
+            raise NotADirectoryError(
+                f"Graph directory does not exist: {self.config.graph_dir}"
+            )
         self.config.output_dir.mkdir(parents=True, exist_ok=True)
+        if self.video_options.export_frames:
+            self._frame_output_root().mkdir(parents=True, exist_ok=True)
 
     def discover_videos(self) -> tuple[Path, ...]:
         pattern = f"*{self.config.video_extension}"
@@ -94,8 +103,6 @@ class DynamicOverlayBatchProcessor:
         relative_parent = video_path.relative_to(self.config.video_dir).parent
         graph_name = f"{video_path.stem}{self.config.graph_suffix}"
 
-        # Prefer a mirrored graph directory when recursive input is used, then
-        # fall back to a flat graph directory for existing datasets.
         graph_candidates = (
             self.config.graph_dir / relative_parent / graph_name,
             self.config.graph_dir / graph_name,
@@ -106,7 +113,17 @@ class DynamicOverlayBatchProcessor:
 
         output_parent = self.config.output_dir / relative_parent
         output_path = output_parent / f"{video_path.stem}{self.config.output_suffix}"
-        return VisualizationJob(video_path, graph_path, output_path)
+
+        frame_output_dir = None
+        if self.video_options.export_frames:
+            frame_output_dir = self._frame_output_root() / relative_parent / video_path.stem
+
+        return VisualizationJob(
+            video_path=video_path,
+            graph_path=graph_path,
+            output_path=output_path,
+            frame_output_dir=frame_output_dir,
+        )
 
     def run(self) -> BatchSummary:
         self.validate_directories()
@@ -126,31 +143,44 @@ class DynamicOverlayBatchProcessor:
                 self._record(results, result)
                 continue
 
-            if job.output_path.exists() and not self.config.overwrite:
+            if self._job_is_complete(job) and not self.config.overwrite:
                 result = BatchItemResult(
                     video_path=job.video_path,
                     graph_path=job.graph_path,
                     output_path=job.output_path,
+                    frame_output_dir=job.frame_output_dir,
                     status=BatchItemStatus.SKIPPED,
-                    message="Output already exists and overwrite=False.",
+                    message="Video and requested frame outputs already exist.",
                 )
                 self._record(results, result)
                 continue
 
             try:
-                job.output_path.parent.mkdir(parents=True, exist_ok=True)
+                self._prepare_job_outputs(job)
+                job_options = replace(
+                    self.video_options,
+                    frame_output_dir=job.frame_output_dir,
+                )
                 visualizer = DynamicGraphVideoVisualizer.from_json(
                     job.graph_path,
                     renderer=self.renderer,
-                    options=self.video_options,
+                    options=job_options,
                 )
                 output_path = visualizer.render(job.video_path, job.output_path)
+                frame_message = ""
+                if job.frame_output_dir is not None:
+                    frame_count = self._count_exported_frames(job.frame_output_dir)
+                    frame_message = f", {frame_count} frame images"
                 result = BatchItemResult(
                     video_path=job.video_path,
                     graph_path=job.graph_path,
                     output_path=output_path,
+                    frame_output_dir=job.frame_output_dir,
                     status=BatchItemStatus.CREATED,
-                    message=f"{output_path.stat().st_size / (1024 * 1024):.2f} MB",
+                    message=(
+                        f"{output_path.stat().st_size / (1024 * 1024):.2f} MB"
+                        f"{frame_message}"
+                    ),
                 )
                 self._record(results, result)
             except Exception as error:
@@ -159,6 +189,7 @@ class DynamicOverlayBatchProcessor:
                     video_path=job.video_path,
                     graph_path=job.graph_path,
                     output_path=job.output_path,
+                    frame_output_dir=job.frame_output_dir,
                     status=BatchItemStatus.FAILED,
                     message=f"{type(error).__name__}: {error}",
                 )
@@ -167,6 +198,29 @@ class DynamicOverlayBatchProcessor:
                     raise
 
         return BatchSummary(tuple(results))
+
+    def _frame_output_root(self) -> Path:
+        return self.config.frame_output_root or self.config.output_dir / "frames"
+
+    def _job_is_complete(self, job: VisualizationJob) -> bool:
+        if not job.output_path.is_file():
+            return False
+        if job.frame_output_dir is None:
+            return True
+        return self._count_exported_frames(job.frame_output_dir) > 0
+
+    def _prepare_job_outputs(self, job: VisualizationJob) -> None:
+        job.output_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.config.overwrite:
+            job.output_path.unlink(missing_ok=True)
+            if job.frame_output_dir is not None and job.frame_output_dir.exists():
+                shutil.rmtree(job.frame_output_dir)
+        if job.frame_output_dir is not None:
+            job.frame_output_dir.mkdir(parents=True, exist_ok=True)
+
+    def _count_exported_frames(self, frame_dir: Path) -> int:
+        extension = self.video_options.frame_image_extension
+        return sum(1 for path in frame_dir.glob(f"*{extension}") if path.is_file())
 
     def _record(
         self,

@@ -28,9 +28,12 @@ def build_parser() -> argparse.ArgumentParser:
 def print_result(result: BatchItemResult) -> None:
     graph_text = f" | graph={result.graph_path.name}" if result.graph_path else ""
     output_text = f" | output={result.output_path}" if result.output_path else ""
+    frame_text = (
+        f" | frames={result.frame_output_dir}" if result.frame_output_dir else ""
+    )
     print(
         f"[{result.status.value.upper():7}] {result.video_path.name}"
-        f"{graph_text}{output_text} | {result.message}"
+        f"{graph_text}{output_text}{frame_text} | {result.message}"
     )
 
 
@@ -48,7 +51,10 @@ def main() -> None:
     print(f"Created: {summary.created_count}")
     print(f"Skipped: {summary.skipped_count}")
     print(f"Failed:  {summary.failed_count}")
-    print(f"Output:  {config.batch.output_dir}")
+    print(f"Video output: {config.batch.output_dir}")
+    if config.video.export_frames:
+        frame_root = config.batch.frame_output_root or config.batch.output_dir / "frames"
+        print(f"Frame output: {frame_root}")
 
 
 if __name__ == "__main__":

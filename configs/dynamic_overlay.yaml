@@ -1,17 +1,15 @@
 # Use single quotes around Windows paths so backslashes are not treated as escapes.
 paths:
-  #video_dir: 'C:\SCIoI\ExtractUVOAnnotation\dataset\uvoVideos_backup\dynamicSceneConfirmed'
   video_dir: 'C:\SCIoI\ExtractUVOAnnotation\dataset\uvoVideos_backup\dynamicSceneConfirmed'
-  graph_dir: 'C:\SCIoI\Labrotation_SceneGraph\dynamic_scene_graph'
-  output_dir: 'C:\SCIoI\Labrotation_SceneGraph\dynamic_scene_graph\object_overlay'
+  graph_dir: 'C:\SCIoI\Labrotation_SceneGraph\scene_graph\datasets\dynamic_scene_graph'
+  output_dir: 'C:\SCIoI\Labrotation_SceneGraph\scene_graph\experiments\object_overlay'
+  frame_output_root: 'C:\SCIoI\Labrotation_SceneGraph\scene_graph\experiments\object_overlay_frames'
 
 matching:
   video_extension: '.mp4'
   graph_suffix: '_dynamic_graph.json'
   output_suffix: '_object_overlay.mp4'
 
-# Every category is shown by default. Add values such as background or body_part
-# only when you intentionally want to hide them.
 overlay:
   label_mode: 'label'
   show_confidence: false
@@ -21,7 +19,14 @@ overlay:
   label_padding: 4
 
 video:
-  interpolation: 'interpolate'
+  # nearest | interpolate | track
+  interpolation: 'track'
+
+  # graph: exactly metadata width/height used for scene-graph annotation.
+  # strict: fail if video and graph dimensions differ.
+  # video: preserve the decoded video dimensions and scale graph coordinates.
+  resolution_mode: 'graph'
+
   include_categories: null
   exclude_categories: []
   include_object_ids: null
@@ -29,6 +34,22 @@ video:
   end_sec: null
   codec: 'mp4v'
   preserve_audio: false
+
+  # Batch mode derives one subfolder per video under frame_output_root.
+  export_frames: true
+  frame_output_dir: null
+  frame_image_extension: '.png'
+  frame_name_prefix: 'frame_'
+  frame_index_digits: 6
+
+  tracking_annotation_blend_weight: 0.15
+  tracking_max_corners: 40
+  tracking_quality_level: 0.01
+  tracking_min_distance: 4.0
+  tracking_block_size: 7
+  tracking_min_tracked_points: 6
+  tracking_win_size: 21
+  tracking_max_level: 3
 
 batch:
   recursive: false

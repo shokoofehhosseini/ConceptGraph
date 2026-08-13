@@ -4,6 +4,9 @@ from __future__ import annotations
 
 from typing import Protocol
 
+import numpy as np
+
+from ...config.dynamic_overlay_config import VideoVisualizationOptions
 from .graph import DynamicSceneGraph
 from .models import SceneObject
 
@@ -15,6 +18,9 @@ class FrameSampler(Protocol):
         self,
         graph: DynamicSceneGraph,
         time_sec: float,
+        *,
+        frame_bgr: np.ndarray | None = None,
+        frame_index: int | None = None,
     ) -> tuple[SceneObject, ...]:
         ...
 
@@ -26,6 +32,9 @@ class NearestFrameSampler:
         self,
         graph: DynamicSceneGraph,
         time_sec: float,
+        *,
+        frame_bgr: np.ndarray | None = None,
+        frame_index: int | None = None,
     ) -> tuple[SceneObject, ...]:
         previous, following, alpha = graph.surrounding_frames(time_sec)
         chosen = previous if alpha < 0.5 else following
@@ -39,6 +48,9 @@ class LinearInterpolationSampler:
         self,
         graph: DynamicSceneGraph,
         time_sec: float,
+        *,
+        frame_bgr: np.ndarray | None = None,
+        frame_index: int | None = None,
     ) -> tuple[SceneObject, ...]:
         previous, following, alpha = graph.surrounding_frames(time_sec)
         if previous is following:
@@ -68,9 +80,16 @@ class LinearInterpolationSampler:
         return tuple(result)
 
 
-def build_frame_sampler(mode: str) -> FrameSampler:
+def build_frame_sampler(
+    mode: str,
+    options: VideoVisualizationOptions | None = None,
+) -> FrameSampler:
     if mode == "nearest":
         return NearestFrameSampler()
     if mode == "interpolate":
         return LinearInterpolationSampler()
+    if mode == "track":
+        from .tracking import build_tracking_sampler
+
+        return build_tracking_sampler(options or VideoVisualizationOptions())
     raise ValueError(f"Unsupported interpolation mode: {mode!r}.")
